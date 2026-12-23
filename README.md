@@ -1,6 +1,6 @@
 # BPM
 
-Live BPM, genre and similar songs from the microphone. It installs to the Home Screen and runs entirely on the device: no audio is recorded or uploaded.
+Live BPM and genre from the microphone. It installs to the Home Screen and runs entirely on the device: no audio is recorded or uploaded.
 
 On iPhone, open the page in Safari, then Share > Add to Home Screen.
 

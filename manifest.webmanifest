@@ -1,7 +1,7 @@
 {
  "name": "BPM listener",
  "short_name": "BPM",
- "description": "Live BPM, genre and similar songs",
+ "description": "Live BPM and genre",
  "id": "./",
  "start_url": "./",
  "scope": "./",

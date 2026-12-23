@@ -67,7 +67,7 @@ class BeatNet {
   }
 }
 const win = Float64Array.from({ length: WL }, (_, i) => 0.5 - 0.5 * Math.cos(TAU * i / (WL - 1)));
-const TEMPO_HINT = { 'Drum and bass': 174, Dubstep: 141, 'Hip-hop': 92, House: 125, Techno: 133, 'Tech house': 128, Trance: 138 };
+const TEMPO_HINT = { 'Drum and bass': 174, Dubstep: 141, 'Hip-hop': 92, House: 125, Techno: 133, 'Tech house': 128, 'Hard techno': 153, Hardcore: 175, Trance: 138 };
 class Tempo {
   constructor() { this.fft = new OddFFT(WL); this.mag = new Float64Array(705); this.ring = new Float32Array(0); this.fr = new Float32Array(WL); this.prev = null; this.frames = 0; this.gain2 = 0; this.reset(); }
   reset() { this.env = []; this.flux = []; this.list = []; this.shown = 0; this.off = 0; this.lost = 0; this.twice = 0; }
@@ -167,7 +167,7 @@ async function runYam(x) {
 // label: tags in each model, and the tempo that the style lives at
 const STYLES = {
   House: [['House'], ['house'], ['House music'], [124, 7]], Techno: [[], ['techno'], ['Techno'], [133, 10]], Trance: [[], ['trance'], ['Trance music'], [137, 7]],
-  'Drum and bass': [[], [], ['Drum and bass'], [173, 8]], Dubstep: [[], [], ['Dubstep'], [141, 6]], Electro: [['electro'], [], ['Electronic dance music']],
+  'Drum and bass': [[], [], ['Drum and bass'], [173, 8]], Dubstep: [[], [], ['Dubstep'], [141, 6]], Electro: [['electro'], [], ['Electronic dance music'], [122, 10]],
   Electronic: [['electronic', 'electronica'], ['electronic'], ['Electronic music', 'Electronica']], Ambient: [['ambient'], ['ambient'], ['Ambient music']], Chillout: [['chillout', 'chill'], ['chillout', 'downtempo', 'lounge'], []],
   'Hip-hop': [['Hip-Hop'], ['hiphop'], ['Hip hop music']], 'R&B': [['rnb'], [], ['Rhythm and blues']], Soul: [['soul'], [], ['Soul music']], Funk: [['funk'], ['funk'], ['Funk']], Disco: [[], [], ['Disco'], [118, 10]],
   Pop: [['pop'], ['pop'], ['Pop music']], Rock: [['rock', 'classic rock'], ['rock'], ['Rock music']], Indie: [['indie', 'indie rock'], ['indie'], ['Independent music']], Metal: [['metal', 'heavy metal'], ['metal'], ['Heavy metal']], Punk: [['punk'], [], ['Punk rock']],
@@ -176,11 +176,11 @@ const STYLES = {
 };
 const RARE = { Electronic: 0.85, Ambient: 0.92, Flamenco: 0.75, Latin: 0.8, Afrobeat: 0.7, Bollywood: 0.8, Disco: 0.8 }, CLUB = ['House', 'Techno', 'Trance', 'Drum and bass', 'Dubstep', 'Hip-hop', 'Electro', 'Disco'];
 function rank(out, bpm) {
-  const pick = (name, tags) => { let v = null; if (out[name]) for (const t of tags) v = Math.max(v ?? 0, out[name][man[name].tags.indexOf(t)]); return v; }, r = [];
+  const pick = (name, tags) => { let v = null; if (out[name]) for (const t of tags) v = Math.max(v ?? 0, out[name][man[name].tags.indexOf(t)]); return v; }, r = [], plain = {};
   for (const k in STYLES) {
     const [a, b, c, t] = STYLES[k]; let s = 0, w = 0;
     for (const [name, tags, wt, ref] of [['msd', a, 1, 0.18], ['jam', b, 0.8, 0.35], ['yam', c, 1, 0.05]]) { const v = pick(name, tags); if (v !== null) { s += wt * v / (v + ref); w += wt; } }
-    if (!w) continue; s = s / w * (RARE[k] ?? 1);
+    if (!w) continue; s = plain[k] = s / w * (RARE[k] ?? 1);
     if (t && bpm) { const d = Math.min(...[bpm, bpm * 2, bpm / 2].map((q) => Math.abs(q - t[0]))); s *= 0.55 + 0.6 * Math.exp(-0.5 * (d / t[1]) ** 2); }
     r.push([k, s]);
   }
@@ -191,6 +191,12 @@ function rank(out, bpm) {
   // House and techno both strong at a house tempo is tech house
   const h = r.find((q) => q[0] === 'House'), t = r.find((q) => q[0] === 'Techno');
   if (h && t && bpm > 119 && bpm < 134 && Math.min(h[1], t[1]) > 0.3 && Math.min(h[1], t[1]) > Math.max(h[1], t[1]) * 0.6 && Math.max(h[1], t[1]) >= r[0][1] - 0.12) r.unshift(['Tech house', Math.max(r[0][1], (h[1] + t[1]) / 2 + 0.1)]);
+  // Fast club music. The models were trained before hard techno had a name, so the tempo settles which kind it is.
+  const fast = bpm >= 71.5 && bpm <= 100 ? bpm * 2 : bpm, club4 = Math.max(plain.Electronic ?? 0, plain.Techno ?? 0, plain.House ?? 0, plain.Electro ?? 0), other = Math.max(...['Rock', 'Metal', 'Punk', 'Pop', 'Indie', 'Hip-hop', 'R&B', 'Soul', 'Funk', 'Jazz', 'Blues', 'Classical', 'Country', 'Folk', 'Reggae', 'Latin', 'Flamenco', 'Soundtrack', 'Ambient', 'Chillout'].map((k) => plain[k] ?? 0));
+  const four = Math.max(plain.Techno ?? 0, plain.House ?? 0, (plain.Electro ?? 0) * 0.8), name = fast >= 143 && fast < 165 ? 'Hard techno' : fast >= 165 && fast <= 200 ? 'Hardcore' : null;
+  if (name && club4 > 0.35 && club4 > other * 1.1 && four > (bpm < 101 ? 0.35 : 0.18) && (plain['Drum and bass'] ?? 0) < four * 0.8 && (plain.Dubstep ?? 0) < four && !((plain.Trance ?? 0) > four * 1.15 && fast < 152)) {
+    const rest = r.filter((q) => !['Electro', 'House', 'Drum and bass', 'Dubstep'].includes(q[0]) || q[1] > club4), i = rest.findIndex((q) => q[0] === 'Techno'); if (i > 0) rest.unshift(...rest.splice(i, 1)); return [[name, Math.max(r[0][1], club4)], ...rest];
+  }
   return r;
 }
 
@@ -211,7 +217,7 @@ async function judge(me) {
   const x = me.pcm.slice(); let e = 0; for (const v of x) e += v * v; const g = 0.12 / Math.sqrt(e / x.length + 1e-9); for (let i = 0; i < x.length; i++) x[i] *= g;
   const o = {}; if (bin.yam) o.yam = await runYam(x); if (bin.msd) o.msd = await runTags('msd', x); if (bin.jam) o.jam = await runTags('jam', x);
   if (S !== me || !me.heard) return; me.recent.push(o); if (me.recent.length > 5) me.recent.shift();
-  const all = bin.yam && bin.msd && bin.jam, r = rank(mix(me.recent), me.tempo.shown), sure = r[0][1], gap = sure - (r[0][0] === 'Tech house' ? r.find((q) => !['Tech house', 'House', 'Techno', 'Electronic', 'Electro'].includes(q[0])) : r[1])[1];
+  const all = bin.yam && bin.msd && bin.jam, r = rank(mix(me.recent), me.tempo.shown), sure = r[0][1], gap = sure - (['Tech house', 'Hard techno', 'Hardcore'].includes(r[0][0]) ? r.find((q) => !['Tech house', 'Hard techno', 'Hardcore', 'House', 'Techno', 'Electronic', 'Electro', 'Trance'].includes(q[0])) : r[1])[1];
   if (!me.lock) { const n = me.recent.length; if (all && ((sure > 0.42 && gap > 0.07) || (sure > 0.3 && n >= 3) || n >= 5)) { me.lock = r.slice(0, 3).filter((q, i) => !i || q[1] > sure * 0.3).map((q) => q[0]); me.recent = me.recent.slice(-3); } }
   else { // only a clearly different song changes it
     const now = rank(mix(me.recent.slice(-3)), me.tempo.shown), old = (now.find((q) => q[0] === me.lock[0]) ?? now.find((q) => me.lock.includes(q[0])) ?? [0, 0])[1]; me.doubt = now[0][1] > 0.4 && old < now[0][1] * 0.5 && !me.lock.includes(now[0][0]) ? me.doubt + 1 : 0;
